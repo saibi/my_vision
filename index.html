@@ -3,16 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>숫자 따라보기 - 동체시력 훈련</title>
+<title>눈 훈련 - 숫자 따라보기, 줄무늬 찾기</title>
 <style>
   :root { --bar: 48px; --ball: max(10vmin, 40px); color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100dvh; overflow: hidden; color: #fff; font: 16px system-ui, sans-serif; background: #1b2430; }
+  body { margin: 0; height: 100dvh; overflow: hidden; color: #fff; font: 20px system-ui, sans-serif; background: #1b2430; }
   header { height: var(--bar); padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
     background: #000; font-weight: 700; font-variant-numeric: tabular-nums; }
   #ball { position: fixed; left: 0; top: 0; width: var(--ball); height: var(--ball); border-radius: 50%;
     display: grid; place-items: center; background: #fff; color: #000; font: 700 calc(var(--ball) * .45) Arial, sans-serif; }
   #menu { position: fixed; inset: var(--bar) 0 0; display: grid; place-content: safe center; gap: 16px; text-align: center; background: #000c; overflow: auto; }
+  /* 배경은 줄무늬의 평균 밝기와 같아야 한다 (script의 MEAN) */
+  #field { position: fixed; inset: var(--bar) 0 0; display: grid; place-content: safe center; justify-items: center; gap: 16px;
+    overflow: auto; background: #808080; color: #000; font-size: 28px; font-weight: 700; }
+  #cue { height: 1.5em; }
+  #stage { width: 150px; height: 150px; display: grid; place-items: center; }
+  #answers { display: flex; gap: 24px; }
   h1 { margin: 0; color: #1ff; }
   p { margin: 0; }
   label { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
@@ -26,10 +32,28 @@
   <button id="pause" hidden>일시정지</button>
 </header>
 <div id="ball" hidden></div>
-<form id="menu">
-  <h1 id="title">숫자 따라보기</h1>
-  <p>머리는 고정하고, 눈으로만 숫자를 따라가 주세요.</p>
-  <label>속도
+<div id="field" hidden>
+  <div id="cue"></div>
+  <div id="stage"><span id="fix">+</span><canvas id="patch" hidden></canvas></div>
+  <div id="answers"><button id="first">1 처음</button><button id="second">2 나중</button></div>
+</div>
+<form id="menu" autocomplete="off">
+  <h1 id="title"></h1>
+  <p id="help"></p>
+  <label>훈련 종류
+    <select id="mode">
+      <option value="follow" selected>숫자 따라보기</option>
+      <option value="gabor">줄무늬 찾기</option>
+    </select>
+  </label>
+  <label id="stripeRow">줄무늬 굵기
+    <select id="stripe">
+      <option value="24">굵게</option>
+      <option value="12" selected>보통</option>
+      <option value="6">가늘게</option>
+    </select>
+  </label>
+  <label id="speedRow">속도
     <select id="speed">
       <option value="500">느림 (0.5초)</option>
       <option value="267" selected>보통 (0.27초)</option>
@@ -50,7 +74,14 @@
 <script>
 const $ = id => document.getElementById(id);
 const time = $('time'), pause = $('pause'), ball = $('ball'), menu = $('menu'),
-      title = $('title'), speed = $('speed'), minutes = $('minutes'), start = $('start');
+      title = $('title'), speed = $('speed'), minutes = $('minutes'), start = $('start'),
+      mode = $('mode'), stripe = $('stripe'), help = $('help'), field = $('field'), cue = $('cue'),
+      fix = $('fix'), patch = $('patch'), answers = $('answers');
+const HELP = {
+  follow: '머리는 고정하고, 눈으로만 숫자를 따라가 주세요.',
+  gabor: '화면이 두 번 깜빡입니다. 줄무늬가 보인 쪽을 고르세요 (1, 2 키). 매번 같은 거리에서 해 주세요.',
+};
+const gabor = () => mode.value === 'gabor';
 let remain = 0, elapsed = 0, last = 0, raf = 0, pos = null;
 
 // 직전 위치에서 화면 짧은 변의 30% 이상 떨어진 곳을 고른다.
@@ -68,42 +99,152 @@ function hop() {
   ball.textContent = Math.floor(Math.random() * 10);
 }
 
+// --- 줄무늬 찾기 (가보르 패치, 둘 중 하나 고르기) ---
+// 계단법 시작 (test.mjs가 이 구간을 읽어 검사한다)
+// 첫 오답 전에는 맞힐 때마다, 그 뒤로는 3번 연속 맞히면 옅어지고 틀리면 진해진다.
+const newStair = () => ({ c: .4, streak: 0, missed: false, dir: 0, turns: [] });
+function step(s, ok) {
+  const fast = !s.missed;
+  if (ok && ++s.streak < 3 && !fast) return;
+  if (!ok) s.missed = true;
+  const dir = ok ? -1 : 1;
+  if (s.dir && s.dir !== dir) s.turns.push(s.c);
+  s.dir = dir;
+  s.streak = 0;
+  s.c = Math.min(1, Math.max(.003, s.c * (ok ? (fast ? .7 : .8) : 1.25)));
+}
+// 방향이 바뀐 지점 마지막 6개의 기하평균. 4개 미만이면 아직 모른다.
+function score(s) {
+  const t = s.turns.slice(-6);
+  return t.length < 4 ? null : Math.exp(t.reduce((a, c) => a + Math.log(c), 0) / t.length);
+}
+// 계단법 끝
+
+let stair = newStair(), signal = 0, asking = false, timer = 0;
+const after = (ms, fn) => { timer = setTimeout(fn, ms); };
+const decode = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+const encode = l => l <= .0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - .055;
+const MEAN = decode(128.5 / 255);
+
+// 화면 밝기 단계(1/255)보다 옅은 줄무늬도 나오도록 난수로 반올림한다.
+// 평균을 두 단계의 중간(128.5)으로 잡아, 줄무늬가 없는 쪽(c = 0)에도 난수 반올림 잡음이 깔리게 한다.
+function draw(c, angle, phase) {
+  const wave = +stripe.value, dpr = devicePixelRatio || 1, n = Math.round(wave * 6 * dpr);
+  patch.width = patch.height = n;
+  patch.style.width = patch.style.height = n / dpr + 'px';
+  const ctx = patch.getContext('2d'), img = ctx.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) {
+    const x = (i % n - (n - 1) / 2) / dpr / wave, y = (Math.floor(i / n) - (n - 1) / 2) / dpr / wave;
+    const g = Math.exp(-(x * x + y * y) / 2) * Math.cos(2 * Math.PI * (x * Math.cos(angle) + y * Math.sin(angle)) + phase);
+    img.data.fill(Math.floor(encode(MEAN * (1 + c * g)) * 255 + Math.random()), i * 4, i * 4 + 3);
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function show(text, stimulus) {
+  cue.textContent = text;
+  patch.hidden = !stimulus;
+  fix.hidden = stimulus || asking;
+  answers.style.visibility = asking ? 'visible' : 'hidden';
+}
+
+function trial() {
+  signal = Math.random() < .5 ? 1 : 2;
+  asking = false;
+  show('', false);
+  after(600, () => flash(1));
+}
+
+function flash(n) {
+  draw(n === signal ? stair.c : 0, Math.floor(Math.random() * 4) * Math.PI / 4, Math.random() * 2 * Math.PI);
+  show(n, true);
+  after(200, () => {
+    asking = n === 2;
+    show(asking ? '줄무늬가 보인 쪽은?' : '', false);
+    if (!asking) after(500, () => flash(2));
+  });
+}
+
+function answer(n) {
+  if (!asking) return;
+  asking = false;
+  document.activeElement.blur();
+  step(stair, n === signal);
+  show(n === signal ? '맞았습니다' : '틀렸습니다', false);
+  after(700, trial);
+}
+
+function result() {
+  const s = score(stair), key = 'my_vision-gabor-' + stripe.value, pct = v => (v * 100).toFixed(1) + '%';
+  if (!s) return stair.c === .003 ? '가장 옅은 단계까지 맞혔습니다. 더 가는 줄무늬로 해 보세요.'
+    : '기록을 재기에는 짧았습니다. 시간을 늘려 보세요.';
+  // 시작 진하기보다 옅어지지 못했으면 찍은 것과 구별되지 않으므로 기록으로 남기지 않는다.
+  if (s >= .4) return '줄무늬를 거의 구별하지 못했습니다. 더 굵은 줄무늬로 해 보세요.';
+  let best = 0;
+  try { // 저장소가 막힌 브라우저에서도 훈련은 되게
+    best = +localStorage.getItem(key) || 0;
+    if (!best || s < best) localStorage.setItem(key, s);
+  } catch {}
+  return `이번 기록: 진하기 ${pct(s)}` + (best ? `, 이전 최고: ${pct(best)}` : '') + ' (낮을수록 좋음)';
+}
+
 function frame(now) {
   const dt = Math.max(0, now - last), dwell = +speed.value;
   last = now;
   remain -= dt;
-  if (remain <= 0) { remain = 0; return stop('완료! 수고하셨습니다'); }
+  if (remain <= 0) { remain = 0; return stop('완료! 수고하셨습니다', gabor() && result()); }
   elapsed += dt;
-  if (elapsed >= dwell) { elapsed %= dwell; hop(); }
+  if (!gabor() && elapsed >= dwell) { elapsed %= dwell; hop(); }
   time.textContent = (remain / 1000).toFixed(1);
   raf = requestAnimationFrame(frame);
 }
 
 function play() {
-  if (!remain) remain = minutes.value * 60000;
+  if (!remain) { remain = minutes.value * 60000; stair = newStair(); }
   elapsed = 0;
-  menu.hidden = true; ball.hidden = pause.hidden = false;
+  menu.hidden = true; pause.hidden = false;
+  ball.hidden = gabor(); field.hidden = !gabor();
   document.activeElement.blur();
-  hop();
+  gabor() ? trial() : hop();
   last = performance.now();
   raf = requestAnimationFrame(frame);
 }
 
-function stop(message) {
+function stop(message, detail) {
   cancelAnimationFrame(raf);
+  clearTimeout(timer);
+  asking = false;
   title.textContent = message;
+  help.textContent = detail || HELP[mode.value];
   start.textContent = remain ? '계속' : '다시 시작';
-  minutes.disabled = remain > 0;
-  menu.hidden = false; ball.hidden = pause.hidden = true;
+  minutes.disabled = mode.disabled = stripe.disabled = remain > 0;
+  menu.hidden = false; ball.hidden = field.hidden = pause.hidden = true;
   time.textContent = (remain / 1000).toFixed(1);
   start.focus();
 }
 
+function setup() {
+  title.textContent = mode.selectedOptions[0].text;
+  help.textContent = HELP[mode.value];
+  $('speedRow').hidden = gabor();
+  $('stripeRow').hidden = !gabor();
+  // 줄무늬 찾기는 1분이면 문제가 모자라 기록이 거의 나오지 않는다.
+  minutes.options[0].disabled = gabor();
+  if (gabor() && minutes.value === '1') minutes.value = '2';
+}
+mode.onchange = stripe.onchange = setup;
+setup();
+
+$('first').onclick = () => answer(1);
+$('second').onclick = () => answer(2);
 menu.onsubmit = e => { e.preventDefault(); play(); };
 pause.onclick = () => stop('일시정지');
-onresize = () => { if (menu.hidden) hop(); };
+onresize = () => { if (menu.hidden && !gabor()) hop(); };
 document.onvisibilitychange = () => { if (document.hidden && menu.hidden) stop('일시정지'); };
 document.onkeydown = e => {
+  const n = { 1: 1, ArrowLeft: 1, 2: 2, ArrowRight: 2 }[e.key];
+  if (n && menu.hidden && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return answer(n);
   if (e.code !== 'Space') return;
   if (e.repeat) return e.preventDefault(); // 길게 눌러도 포커스된 버튼이 눌리지 않게
   if (e.target.matches('button, select')) return;
