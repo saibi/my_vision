@@ -3,12 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>동체시력 훈련 - 순간이동</title>
+<title>숫자 따라보기 - 동체시력 훈련</title>
 <style>
   :root { --bar: 48px; --ball: max(10vmin, 40px); color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100dvh; overflow: hidden; color: #fff; font: 16px system-ui, sans-serif;
-    background: radial-gradient(circle, #ffffff26 1.5px, transparent 2px) 0 0 / 11vmin 11vmin, linear-gradient(#050b12, #000); }
+  body { margin: 0; height: 100dvh; overflow: hidden; color: #fff; font: 16px system-ui, sans-serif; background: #1b2430; }
   header { height: var(--bar); padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
     background: #000; font-weight: 700; font-variant-numeric: tabular-nums; }
   #ball { position: fixed; left: 0; top: 0; width: var(--ball); height: var(--ball); border-radius: 50%;
@@ -28,7 +27,7 @@
 </header>
 <div id="ball" hidden></div>
 <form id="menu">
-  <h1 id="title">순간이동</h1>
+  <h1 id="title">숫자 따라보기</h1>
   <p>머리는 고정하고, 눈으로만 숫자를 따라가 주세요.</p>
   <label>속도
     <select id="speed">
