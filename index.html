@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>동체시력 훈련 - 순간이동</title>
+<style>
+  :root { --bar: 48px; --ball: max(10vmin, 40px); color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; overflow: hidden; color: #fff; font: 16px system-ui, sans-serif;
+    background: radial-gradient(circle, #ffffff26 1.5px, transparent 2px) 0 0 / 11vmin 11vmin, linear-gradient(#050b12, #000); }
+  header { height: var(--bar); padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
+    background: #000; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #ball { position: fixed; left: 0; top: 0; width: var(--ball); height: var(--ball); border-radius: 50%;
+    display: grid; place-items: center; background: #fff; color: #000; font: 700 calc(var(--ball) * .45) Arial, sans-serif; }
+  #menu { position: fixed; inset: var(--bar) 0 0; display: grid; place-content: center; gap: 16px; text-align: center; background: #000c; }
+  h1 { margin: 0; color: #1ff; }
+  p { margin: 0; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+  button, select { font: inherit; padding: 8px 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <span id="time"></span>
+  <button id="pause" hidden>일시정지</button>
+</header>
+<div id="ball" hidden></div>
+<form id="menu">
+  <h1 id="title">순간이동</h1>
+  <p>머리는 고정하고, 눈으로만 숫자를 따라가 주세요.</p>
+  <label>속도
+    <select id="speed">
+      <option value="500">느림 (0.5초)</option>
+      <option value="267" selected>보통 (0.27초)</option>
+      <option value="180">빠름 (0.18초)</option>
+      <option value="120">매우 빠름 (0.12초)</option>
+    </select>
+  </label>
+  <label>시간
+    <select id="minutes">
+      <option value="1">1분</option>
+      <option value="2" selected>2분</option>
+      <option value="3">3분</option>
+    </select>
+  </label>
+  <button id="start">시작</button>
+  <p><small>Space: 시작 / 일시정지</small></p>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+const time = $('time'), pause = $('pause'), ball = $('ball'), menu = $('menu'),
+      title = $('title'), speed = $('speed'), minutes = $('minutes'), start = $('start');
+let remain = 0, elapsed = 0, last = 0, raf = 0, pos = null;
+
+// 직전 위치에서 화면 짧은 변의 30% 이상 떨어진 곳을 고른다.
+function pick(w, h, prev) {
+  let p;
+  do p = { x: Math.random() * w, y: Math.random() * h };
+  while (prev && Math.hypot(p.x - prev.x, p.y - prev.y) < Math.min(w, h) * .3);
+  return p;
+}
+
+function hop() {
+  const size = ball.offsetWidth, bar = document.querySelector('header').offsetHeight;
+  pos = pick(innerWidth - size, innerHeight - bar - size, pos);
+  ball.style.transform = `translate(${pos.x}px, ${pos.y + bar}px)`;
+  ball.textContent = Math.floor(Math.random() * 10);
+}
+
+function frame(now) {
+  const dt = Math.max(0, now - last), dwell = +speed.value;
+  last = now;
+  remain -= dt;
+  if (remain <= 0) { remain = 0; return stop('완료! 수고하셨습니다'); }
+  elapsed += dt;
+  if (elapsed >= dwell) { elapsed %= dwell; hop(); }
+  time.textContent = (remain / 1000).toFixed(1);
+  raf = requestAnimationFrame(frame);
+}
+
+function play() {
+  if (!remain) { remain = minutes.value * 60000; elapsed = 0; }
+  menu.hidden = true; ball.hidden = pause.hidden = false;
+  document.activeElement.blur();
+  hop();
+  last = performance.now();
+  raf = requestAnimationFrame(frame);
+}
+
+function stop(message) {
+  cancelAnimationFrame(raf);
+  title.textContent = message;
+  start.textContent = remain ? '계속' : '다시 시작';
+  minutes.disabled = remain > 0;
+  menu.hidden = false; ball.hidden = pause.hidden = true;
+  time.textContent = (remain / 1000).toFixed(1);
+}
+
+menu.onsubmit = e => { e.preventDefault(); play(); };
+pause.onclick = () => stop('일시정지');
+document.onvisibilitychange = () => { if (document.hidden && menu.hidden) stop('일시정지'); };
+document.onkeydown = e => {
+  if (e.code !== 'Space' || e.repeat || e.target.matches('button, select')) return;
+  e.preventDefault();
+  menu.hidden ? stop('일시정지') : play();
+};
+</script>
+</body>
+</html>
