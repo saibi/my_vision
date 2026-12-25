@@ -12,7 +12,7 @@
     background: #000; font-weight: 700; font-variant-numeric: tabular-nums; }
   #ball { position: fixed; left: 0; top: 0; width: var(--ball); height: var(--ball); border-radius: 50%;
     display: grid; place-items: center; background: #fff; color: #000; font: 700 calc(var(--ball) * .45) Arial, sans-serif; }
-  #menu { position: fixed; inset: var(--bar) 0 0; display: grid; place-content: center; gap: 16px; text-align: center; background: #000c; }
+  #menu { position: fixed; inset: var(--bar) 0 0; display: grid; place-content: safe center; gap: 16px; text-align: center; background: #000c; overflow: auto; }
   h1 { margin: 0; color: #1ff; }
   p { margin: 0; }
   label { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
@@ -80,7 +80,8 @@ function frame(now) {
 }
 
 function play() {
-  if (!remain) { remain = minutes.value * 60000; elapsed = 0; }
+  if (!remain) remain = minutes.value * 60000;
+  elapsed = 0;
   menu.hidden = true; ball.hidden = pause.hidden = false;
   document.activeElement.blur();
   hop();
@@ -95,13 +96,17 @@ function stop(message) {
   minutes.disabled = remain > 0;
   menu.hidden = false; ball.hidden = pause.hidden = true;
   time.textContent = (remain / 1000).toFixed(1);
+  start.focus();
 }
 
 menu.onsubmit = e => { e.preventDefault(); play(); };
 pause.onclick = () => stop('일시정지');
+onresize = () => { if (menu.hidden) hop(); };
 document.onvisibilitychange = () => { if (document.hidden && menu.hidden) stop('일시정지'); };
 document.onkeydown = e => {
-  if (e.code !== 'Space' || e.repeat || e.target.matches('button, select')) return;
+  if (e.code !== 'Space') return;
+  if (e.repeat) return e.preventDefault(); // 길게 눌러도 포커스된 버튼이 눌리지 않게
+  if (e.target.matches('button, select')) return;
   e.preventDefault();
   menu.hidden ? stop('일시정지') : play();
 };
