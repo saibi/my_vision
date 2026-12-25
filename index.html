@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="version" content="0.1.0">
 <title>눈 훈련 - 숫자 따라보기, 줄무늬 찾기</title>
 <style>
   :root { --bar: 48px; --ball: max(10vmin, 40px); color-scheme: dark; }
@@ -63,12 +64,16 @@
   </label>
   <label>시간
     <select id="minutes">
+      <option value="0.5">30초</option>
       <option value="1">1분</option>
-      <option value="2" selected>2분</option>
+      <option value="1.5" selected>1분 30초</option>
+      <option value="2">2분</option>
+      <option value="2.5">2분 30초</option>
       <option value="3">3분</option>
     </select>
   </label>
   <button id="start">시작</button>
+  <button type="button" id="home" hidden>처음으로</button>
   <p><small>Space: 시작 / 일시정지</small></p>
 </form>
 <script>
@@ -221,6 +226,7 @@ function stop(message, detail) {
   minutes.disabled = mode.disabled = stripe.disabled = remain > 0;
   menu.hidden = false; ball.hidden = field.hidden = pause.hidden = true;
   time.textContent = (remain / 1000).toFixed(1);
+  $('home').hidden = !remain;
   start.focus();
 }
 
@@ -229,9 +235,9 @@ function setup() {
   help.textContent = HELP[mode.value];
   $('speedRow').hidden = gabor();
   $('stripeRow').hidden = !gabor();
-  // 줄무늬 찾기는 1분이면 문제가 모자라 기록이 거의 나오지 않는다.
-  minutes.options[0].disabled = gabor();
-  if (gabor() && minutes.value === '1') minutes.value = '2';
+  // 줄무늬 찾기는 1분 30초보다 짧으면 문제가 모자라 기록이 거의 나오지 않는다.
+  for (const o of minutes.options) o.disabled = gabor() && o.value < 1.5;
+  if (minutes.selectedOptions[0].disabled) minutes.value = '1.5';
 }
 mode.onchange = stripe.onchange = setup;
 setup();
@@ -239,6 +245,7 @@ setup();
 $('first').onclick = () => answer(1);
 $('second').onclick = () => answer(2);
 menu.onsubmit = e => { e.preventDefault(); play(); };
+$('home').onclick = () => { remain = 0; stop(''); setup(); start.textContent = '시작'; time.textContent = ''; };
 pause.onclick = () => stop('일시정지');
 onresize = () => { if (menu.hidden && !gabor()) hop(); };
 document.onvisibilitychange = () => { if (document.hidden && menu.hidden) stop('일시정지'); };

@@ -1,10 +1,9 @@
 # 에이전트 지침
 
 ## 프로젝트
-(`(미정)`은 첫 `m_plan`이 요청과 코드를 보고 채운다)
-- 소개: (미정)
-- 자체 검증과 빌드 명령: (미정)
-- 버전 파일: (미정)
+- 소개: 브라우저에서 바로 쓰는 눈 훈련 웹앱 (숫자 따라보기, 줄무늬 찾기). 의존성과 빌드 없이 `index.html` 하나로 동작하고, `main`에 푸시하면 GitHub Pages(https://saibi.github.io/my_vision/)로 배포된다.
+- 자체 검증과 빌드 명령: `node test.mjs && node test_ui.mjs` (빌드 없음. `test_ui.mjs`는 Chrome이 필요하고, 경로는 환경 변수 `CHROME`으로 바꾼다)
+- 버전 파일: `index.html`의 `<meta name="version" content="...">`
 
 ## 소통
 - 한국어 존댓말로 답한다.
